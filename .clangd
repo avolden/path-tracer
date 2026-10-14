@@ -1,0 +1,9 @@
+Diagnostics:
+  UnusedIncludes: Strict
+  MissingIncludes: Strict
+
+Completion:
+  HeaderInsertion: Never
+
+Documentation:
+  CommentFormat: Doxygen

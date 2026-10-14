@@ -1,0 +1,13 @@
+{
+	"C_Cpp.intelliSenseEngine": "disabled",
+	"clangd.arguments": [
+		"--compile-commands-dir=\"build/\""
+	],
+	"editor.formatOnSave": true,
+	"editor.rulers": [
+		90
+	],
+	"cSpell.words": [
+		"bgfx"
+	],
+}
