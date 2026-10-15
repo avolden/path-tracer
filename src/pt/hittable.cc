@@ -29,6 +29,7 @@ namespace pt
 					hit.t = t;
 					hit.p = r.at(t);
 					hit.set_normal(r, hit.p.sub3(s.o).div3(s.r));
+					hit.mat = mat;
 					return true;
 				}
 				break;

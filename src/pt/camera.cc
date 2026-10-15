@@ -6,6 +6,7 @@
 #include "math/vec4.hh"
 
 #include <float.h>
+#include <math.h>
 #include <stdint.h>
 #include <stdio.h>
 
@@ -13,13 +14,21 @@ namespace pt
 {
 	namespace
 	{
+		float linear_to_gamma(float f)
+		{
+			if (f > 0)
+				return sqrtf(f);
+
+			return 0;
+		}
+
 		void write_color(FILE* f, vec4 col)
 		{
 			static range const r {0.f, 0.999f};
 
-			int32_t ir = (int)(256 * r.clamp(col.x));
-			int32_t ig = (int)(256 * r.clamp(col.y));
-			int32_t ib = (int)(256 * r.clamp(col.z));
+			int32_t ir = (int)(256 * r.clamp(linear_to_gamma(col.x)));
+			int32_t ig = (int)(256 * r.clamp(linear_to_gamma(col.y)));
+			int32_t ib = (int)(256 * r.clamp(linear_to_gamma(col.z)));
 
 			fprintf(f, "%i %i %i", ir, ig, ib);
 		}
@@ -43,10 +52,10 @@ namespace pt
 		vp_ul = center.sub3({0, 0, focal_len}).sub3(vp_u.div3(2)).sub3(vp_v.div3(2));
 		pixel_00 = vp_ul.add3(pixel_du.add3(pixel_dv).div3(2));
 
-		samples = 20;
+		samples = 1000;
 		sample_scale = 1.f / samples;
 
-		max_depth = 50;
+		max_depth = 100;
 	}
 
 	void camera::render(FILE* f, mc::vector<hittable> const& world)

@@ -7,13 +7,15 @@ namespace pt
 {
 	struct ray;
 	struct range;
+	struct material;
 
 	struct hit_record
 	{
-		vec4  p;
-		vec4  n;
-		float t {0.f};
-		bool  front_face {false};
+		vec4      p;
+		vec4      n;
+		float     t {0.f};
+		material* mat;
+		bool      front_face {false};
 
 		void set_normal(ray const& r, vec4 normal);
 	};
@@ -33,6 +35,8 @@ namespace pt
 		{
 			sphere s;
 		};
+
+		material* mat;
 
 		type t;
 	};

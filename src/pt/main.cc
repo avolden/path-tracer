@@ -21,7 +21,7 @@ int main(int argc, char** argv)
 {
 	math::init_random();
 
-	camera cam(400, 225);
+	camera cam(1280, 720);
 
 	mc::vector<hittable> world;
 	world.emplace_back(sphere({0, 0, -1}, 0.5));
