@@ -15,6 +15,7 @@ namespace pt::math
 	vec4 vec_rand3(float min, float max, float w = 1.f);
 	vec4 vec_rand(float min, float max);
 	vec4 vec_rand_unit();
+	vec4 vec_rand_disk();
 	vec4 vec_rand_hemisphere(vec4 const& n);
 
 	vec4 generate_sphere_point();

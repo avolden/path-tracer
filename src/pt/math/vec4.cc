@@ -137,6 +137,19 @@ namespace pt
 		};
 	}
 
+	vec4 vec4::reflect3(vec4 n) const
+	{
+		return sub3(n.mul3(dot3(n) * 2));
+	}
+
+	vec4 vec4::refract3(vec4 n, float refr_val) const
+	{
+		float cos_theta = fminf(neg3().dot3(n), 1.f);
+		vec4  r_perp = add3(n.mul3(cos_theta)).mul3(refr_val);
+		vec4  r_para = n.mul3(-sqrtf(fabsf(1.f - r_perp.sq_len3())));
+		return r_perp.add3(r_para);
+	}
+
 	vec4 vec4::norm() const
 	{
 		float len = sqrtf(x * x + y * y + z * z + w * w);
@@ -166,13 +179,33 @@ namespace pt
 		return x * x + y * y + z * z + w * w;
 	}
 
+	float vec4::sq_len3() const
+	{
+		return x * x + y * y + z * z;
+	}
+
 	float vec4::len() const
 	{
 		return sqrtf(x * x + y * y + z * z + w * w);
 	}
 
+	float vec4::len3() const
+	{
+		return sqrtf(x * x + y * y + z * z);
+	}
+
 	vec4 vec4::homogenize() const
 	{
 		return {x / w, y / w, z / w, 1.f};
+	}
+
+	bool vec4::zero(float eps)
+	{
+		return (fabs(x) < eps) && (fabs(y) < eps) && (fabs(z) < eps) && (fabs(w) < eps);
+	}
+
+	bool vec4::zero3(float eps)
+	{
+		return (fabs(x) < eps) && (fabs(y) < eps) && (fabs(z) < eps);
 	}
 }

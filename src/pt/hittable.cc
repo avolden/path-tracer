@@ -12,8 +12,9 @@ namespace pt
 		n = front_face ? normal : normal.neg3();
 	}
 
-	hittable::hittable(sphere const& s)
+	hittable::hittable(sphere const& s, material* mat)
 	: s {s}
+	, mat {mat}
 	, t {type::sphere}
 	{}
 

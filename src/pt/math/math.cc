@@ -58,6 +58,20 @@ namespace pt::math
 		}
 	}
 
+	vec4 vec_rand_disk()
+	{
+		while (true)
+		{
+			vec4  v = {rand(-1, 1), rand(-1, 1), 0, 0};
+			float sq_len = v.sq_len();
+			if (sq_len < 1)
+			{
+				v.w = 1;
+				return v;
+			}
+		}
+	}
+
 	vec4 vec_rand_hemisphere(vec4 const& n)
 	{
 		vec4 v = vec_rand_unit();

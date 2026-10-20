@@ -27,7 +27,7 @@ namespace pt
 			sphere
 		};
 
-		hittable(sphere const& s);
+		hittable(sphere const& s, material* mat);
 
 		bool hit(ray const& r, range const& range, hit_record& hit) const;
 

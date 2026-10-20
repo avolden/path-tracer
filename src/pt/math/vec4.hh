@@ -35,6 +35,8 @@ namespace pt
 		bool neq3(vec4 rhs) const;
 
 		vec4 cross3(vec4 vec) const;
+		vec4 reflect3(vec4 n) const;
+		vec4 refract3(vec4 n, float refr_val) const;
 
 		vec4  norm() const;
 		vec4  norm3() const;
@@ -42,9 +44,14 @@ namespace pt
 		float dot3(vec4 vec) const;
 
 		float sq_len() const;
+		float sq_len3() const;
 		float len() const;
+		float len3() const;
 
 		vec4 homogenize() const;
+
+		bool zero(float eps);
+		bool zero3(float eps);
 
 		float x {0.f};
 		float y {0.f};
