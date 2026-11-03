@@ -1,18 +1,23 @@
 #pragma once
 
+#include "core/lock.hh"
 #include "hittable.hh"
 #include "math/vec4.hh"
 
 #include <stdint.h>
 #include <stdio.h>
 
+#include <atomic.hh>
 #include <vector.hh>
+
+#include <thread>
 
 namespace pt
 {
 	struct camera
 	{
 		camera(uint32_t w, uint32_t h);
+		~camera();
 
 		void render(FILE* f, mc::vector<hittable> const& world);
 
@@ -45,5 +50,19 @@ namespace pt
 		vec4 pixel_00;
 
 		uint32_t max_depth;
+
+		struct mt_process
+		{
+			uint8_t*    buf;
+			uint32_t    off {0};
+			std::thread thread;
+		};
+
+		mc::vector<mt_process> processes;
+
+		uint8_t*             buf;
+		uint32_t             off {0};
+		mutex                l;
+		mc::atomic<uint32_t> sample_count {0};
 	};
 }

@@ -4,12 +4,14 @@ if mg.need_generate() then
 	mg.configurations({'debug', 'release'})
 end
 
+imgui = require('deps/imgui')
 mincore = require('deps/mincore')
 stb = require('deps/stb')
+nga = require('deps/no-graphics-api')
 
 compile_options = {'-g', '-std=c++20', '-Wall', '-Wextra'}
 link_options = {'-g'}
-external_includes = {mincore.includes, mg.get_build_dir() .. 'deps/'}
+external_includes = merge(imgui.includes, nga.includes, mincore.includes, mg.get_build_dir() .. 'deps/')
 
 if (mg.platform() == 'windows') then
 	modular_win32 = require('deps/windows/modular_win32')
@@ -29,6 +31,7 @@ if (mg.platform() == 'windows') then
 	link_options = merge(link_options, {
 		'-fuse-ld=lld-link',
 		'-lShell32.lib',
+		'-lUser32.lib',
 		'-Xlinker /incremental:no',
 		-- '-Xlinker /nodefaultlib:libcmt.lib',
 		-- '-Xlinker /defaultlib:msvcrt.lib',
@@ -51,8 +54,25 @@ local pt = mg.project({
 	external_includes = external_includes,
 	compile_options = compile_options,
 	link_options = link_options,
-	dependencies = {mincore.project}
+	dependencies = {imgui.project, mincore.project, nga.project}
 })
+
+remove_platform_sources(pt)
+
+shaders = mg.collect_files('res/shaders/*.slang')
+slangc_cmd = 'slangc ${in} -fvk-use-c-layout -matrix-layout-row-major -target spirv -profile spirv_1_5 -emit-spirv-directly -fvk-use-entrypoint-name -o ${out}'
+for i=1,#nga.shader_includes do
+	slangc_cmd = slangc_cmd .. ' -I' .. nga.shader_includes[i]
+end
+
+for i=1,#shaders do
+	spirv = mg.get_build_dir() .. 'bin/' .. string.gsub(shaders[i], '.slang', '.spv')
+	mg.add_post_build_cmd(pt, {
+		input = shaders[i],
+		output = spirv,
+		cmd = slangc_cmd
+	})
+end
 
 local ppm_png = mg.project{
 	name = 'ppm-to-png',
