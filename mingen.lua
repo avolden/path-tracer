@@ -60,7 +60,7 @@ local pt = mg.project({
 remove_platform_sources(pt)
 
 shaders = mg.collect_files('res/shaders/*.slang')
-slangc_cmd = 'slangc ${in} -fvk-use-c-layout -matrix-layout-row-major -target spirv -profile spirv_1_5 -emit-spirv-directly -fvk-use-entrypoint-name -o ${out}'
+slangc_cmd = 'slangc ${in} -capability spvDescriptorHeapEXT -fvk-use-c-layout -matrix-layout-row-major -target spirv -profile spirv_1_5 -emit-spirv-directly -fvk-use-entrypoint-name -o ${out}'
 for i=1,#nga.shader_includes do
 	slangc_cmd = slangc_cmd .. ' -I' .. nga.shader_includes[i]
 end

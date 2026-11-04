@@ -192,7 +192,11 @@ int main(int argc, char** argv)
 
 	ImGui::CreateContext();
 	ImGui::StyleColorsDark();
+	ImGui::GetIO().Fonts->AddFontDefaultVector();
+	ImGui::GetIO().Fonts->AddFontDefaultBitmap();
 	ImGui_ImplWin32_Init(win.native_handle());
+
+	nga_texture_id res_tex_id {texture_descriptor_heap, 0};
 
 	sh = fopen("res/shaders/imgui.spv", "rb");
 	uint8_t* imgui_shader {nullptr};
@@ -275,6 +279,7 @@ int main(int argc, char** argv)
 		ImGui::Begin("Debug");
 		ImGui::TextUnformatted("Hello World");
 		ImGui::ColorEdit3("Clear color", (float*)&clear_col);
+		ImGui::Image((ImTextureID)&res_tex_id, ImVec2(width / 2, height / 2));
 		ImGui::End();
 
 		ImGui::ShowDemoWindow();

@@ -12,3 +12,9 @@ void ImGui_ImplNoGraphicsAPI_RenderDrawData(ImDrawData*         draw_data,
                                             gpu::CommandBuffer* cmd);
 
 void ImGui_ImplNoGraphicsAPI_UpdateTexture(ImTextureData* tex);
+
+struct nga_texture_id
+{
+	gpu::TextureDescriptorHeap* descriptor_heap;
+	uint32_t                    index;
+};
