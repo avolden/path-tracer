@@ -15,7 +15,6 @@
 // - Handle correctly gpu heap sizes
 // - Re-use texture ids when textures are destroyed
 // - Handle custom frames in flight, instead of the forced 2
-// - Correctly destroy allocated resources in Shutdown
 
 namespace
 {
@@ -25,9 +24,8 @@ namespace
 		gpu::PSO*                   pso;
 		gpu::SamplerDescriptorHeap* sampler_heap;
 
-		gpu::GpuHeap       data_heap;
-		gpu::BumpAllocator data_allocator;
-
+		gpu::GpuHeap           data_heap;
+		gpu::BumpAllocator     data_allocator;
 		gpu::GpuCpuRange<byte> frame_ranges[2];
 		uint32_t               frame_idx {0};
 
@@ -42,8 +40,11 @@ namespace
 		gpu::TextureAllocator       texture_allocator;
 		uint32_t                    last_tex_id {0};
 
-		NoGraphicsAPI_ctx(gpu::Device* d)
+		NoGraphicsAPI_ctx(gpu::Device* d, uint8_t const* shader_bytes,
+		                  uint32_t shader_size, char const* vert_entry,
+		                  char const* frag_entry)
 		: device {d}
+		, sampler_heap {gpu::create_sampler_descriptor_heap(device, 1)}
 		, data_heap {gpu::create_gpu_heap(device, 1024 * 1024)}
 		, data_allocator(data_heap.range)
 		, pool {gpu::create_command_pool(device)}
@@ -51,9 +52,58 @@ namespace
 		, timeline {.semaphore = gpu::create_timeline_semaphore(device)}
 		, transfer_heap {gpu::create_gpu_heap(device, 64 * 1024 * 1024)}
 		, transfer_allocator {transfer_heap.range}
+		, texture_desc_heap {gpu::create_texture_descriptor_heap(device, 1000)}
 		, texture_heap {gpu::create_texture_heap(device, 64 * 1024 * 1024)}
 		, texture_allocator(device, texture_heap, 1000)
-		{}
+		{
+			gpu::ColorTargetDesc color_target;
+			color_target.format = gpu::Format::bgra8_unorm;
+			color_target.blend.enabled = true;
+			color_target.blend.color.source = gpu::BlendFactor::source_alpha;
+			color_target.blend.color.destination =
+				gpu::BlendFactor::one_minus_source_alpha;
+			color_target.blend.color.operation = gpu::BlendOp::add;
+
+			color_target.blend.alpha.source = gpu::BlendFactor::one;
+			color_target.blend.alpha.destination =
+				gpu::BlendFactor::one_minus_source_alpha;
+			color_target.blend.alpha.operation = gpu::BlendOp::add;
+
+			pso = gpu::create_graphics_pso(
+				device, {
+							.vertex = {.code = {shader_bytes, shader_size},
+			                           .entry_point = vert_entry},
+							.fragment = {.code = {shader_bytes, shader_size},
+                                       .entry_point = frag_entry},
+							.color_targets = {color_target}
+            });
+
+			gpu::write_sampler_descriptor(
+				sampler_heap, 0,
+				{
+					.min_filter = gpu::Filter::linear,
+					.mag_filter = gpu::Filter::linear,
+					.address_u = gpu::AddressMode::clamp_to_edge,
+					.address_v = gpu::AddressMode::clamp_to_edge,
+					.address_w = gpu::AddressMode::clamp_to_edge,
+				});
+
+			frame_ranges[0] = data_allocator.allocate(1024 * 1024 / 2);
+			frame_ranges[1] = data_allocator.allocate(1024 * 1024 / 2);
+		}
+
+		~NoGraphicsAPI_ctx()
+		{
+			gpu::destroy_texture_heap(texture_heap);
+			gpu::destroy_texture_descriptor_heap(texture_desc_heap);
+			gpu::destroy_gpu_heap(transfer_heap);
+			gpu::destroy_timeline_semaphore(timeline.semaphore);
+			gpu::destroy_command_pool(pool);
+			gpu::destroy_gpu_heap(data_heap);
+
+			gpu::destroy_sampler_descriptor_heap(sampler_heap);
+			gpu::destroy_pso(pso);
+		}
 	};
 
 	struct vtx
@@ -106,49 +156,30 @@ void ImGui_ImplNoGraphicsAPI_Init(gpu::Device* device, unsigned char const* shad
                                   uint32_t shader_size, char const* vert_entry,
                                   char const* frag_entry)
 {
-	NoGraphicsAPI_ctx* bd = new NoGraphicsAPI_ctx(device);
+	NoGraphicsAPI_ctx* bd =
+		new NoGraphicsAPI_ctx(device, shader_bytes, shader_size, vert_entry, frag_entry);
 
 	ImGuiIO& io = ImGui::GetIO();
 	io.BackendRendererName = "imgui_impl_NoGraphicsAPI";
 	io.BackendFlags |= ImGuiBackendFlags_RendererHasTextures;
 	io.BackendFlags |= ImGuiBackendFlags_RendererHasVtxOffset;
 	io.BackendRendererUserData = bd;
-	gpu::ColorTargetDesc color_target;
-	color_target.format = gpu::Format::bgra8_unorm;
-	color_target.blend.enabled = true;
-	color_target.blend.color.source = gpu::BlendFactor::source_alpha;
-	color_target.blend.color.destination = gpu::BlendFactor::one_minus_source_alpha;
-	color_target.blend.color.operation = gpu::BlendOp::add;
-
-	color_target.blend.alpha.source = gpu::BlendFactor::one;
-	color_target.blend.alpha.destination = gpu::BlendFactor::one_minus_source_alpha;
-	color_target.blend.alpha.operation = gpu::BlendOp::add;
-
-	bd->pso = gpu::create_graphics_pso(
-		device,
-		{
-			.vertex = {.code = {shader_bytes, shader_size}, .entry_point = vert_entry},
-			.fragment = {.code = {shader_bytes, shader_size}, .entry_point = frag_entry},
-			.color_targets = {color_target}
-    });
-
-	bd->sampler_heap = gpu::create_sampler_descriptor_heap(device, 1);
-	gpu::write_sampler_descriptor(bd->sampler_heap, 0,
-	                              {
-									  .min_filter = gpu::Filter::linear,
-									  .mag_filter = gpu::Filter::linear,
-									  .address_u = gpu::AddressMode::clamp_to_edge,
-									  .address_v = gpu::AddressMode::clamp_to_edge,
-									  .address_w = gpu::AddressMode::clamp_to_edge,
-								  });
-
-	bd->frame_ranges[0] = bd->data_allocator.allocate(1024 * 1024 / 2);
-	bd->frame_ranges[1] = bd->data_allocator.allocate(1024 * 1024 / 2);
-
-	bd->texture_desc_heap = gpu::create_texture_descriptor_heap(device, 1000);
 }
 
-void ImGui_ImplNoGraphicsAPI_Shutdown() {}
+void ImGui_ImplNoGraphicsAPI_Shutdown()
+{
+	NoGraphicsAPI_ctx* bd = (NoGraphicsAPI_ctx*)ImGui::GetIO().BackendRendererUserData;
+
+	for (ImTextureData* tex : ImGui::GetPlatformIO().Textures)
+	{
+		tex->SetStatus(ImTextureStatus_WantDestroy);
+		ImGui_ImplNoGraphicsAPI_UpdateTexture(tex);
+	}
+
+	delete bd;
+
+	ImGui::GetIO().BackendRendererUserData = nullptr;
+}
 
 void ImGui_ImplNoGraphicsAPI_NewFrame() {}
 

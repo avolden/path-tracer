@@ -20,6 +20,7 @@ namespace pt
 		~camera();
 
 		void render(FILE* f, mc::vector<hittable> const& world);
+		void stop_render();
 
 		ray  get_ray(uint32_t x, uint32_t y);
 		vec4 defocus_disk_sample();
@@ -64,5 +65,7 @@ namespace pt
 		uint32_t             off {0};
 		mutex                l;
 		mc::atomic<uint32_t> sample_count {0};
+
+		mc::atomic<bool> stop {false};
 	};
 }

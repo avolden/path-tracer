@@ -172,6 +172,8 @@ namespace pt
 						{
 							for (uint32_t i {0}; i < img_w; ++i)
 							{
+								if (stop.load())
+									return;
 								vec4 col;
 								ray  ray {get_ray(i, j)};
 								col = col.add3(ray_color(ray, world, 0));
@@ -202,6 +204,11 @@ namespace pt
 		// 		col.z = linear_to_gamma(col.z);
 		// 		write_color(f, ((vec4*)buf)[i + j * img_w]);
 		// 	}
+	}
+
+	void camera::stop_render()
+	{
+		stop.store(true);
 	}
 
 	ray camera::get_ray(uint32_t x, uint32_t y)
