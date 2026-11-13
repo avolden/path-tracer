@@ -15,6 +15,7 @@
 #include <NoGraphicsAPI/NoGraphicsAPI.hpp>
 #include <NoGraphicsAPIUtility/bump_allocator.hpp>
 // #include <NoGraphicsAPIUtility/math.hpp>
+#include "renderer.hh"
 #include <NoGraphicsAPIUtility/texture_allocator.hpp>
 #include <NoGraphicsAPIUtility/upload_queue.hpp>
 
@@ -33,14 +34,6 @@
 #endif
 
 using namespace pt;
-
-struct RootArgs
-{
-	uint32_t crt_sample;
-	uint32_t sample_count;
-	uint32_t width;
-	uint32_t height;
-};
 
 int main(int argc, char** argv)
 
@@ -99,104 +92,13 @@ int main(int argc, char** argv)
 
 	camera cam(width, height);
 
-	FILE* f = fopen("output.ppm", "wb");
-	if (!f)
-		return 1;
-
 	display disp;
 
 	window win("main_window");
 	win.set_size({1280, 720});
-	gpu::Device* device =
-		gpu::create_device(
-			{.window = win.native_handle(), .swapchain_format = gpu::Format::bgra8_unorm})
-			.device;
-	if (!device)
-		return 1;
 
-	FILE* sh = fopen("res/shaders/screen_tex.spv", "rb");
-
-	gpu::PSO* pso {nullptr};
-	if (sh)
-	{
-		fseek(sh, 0, SEEK_END);
-		uint32_t size = ftell(sh);
-		fseek(sh, 0, SEEK_SET);
-		uint8_t* buf = new uint8_t[size];
-		fread(buf, 1, size, sh);
-
-		pso = gpu::create_graphics_pso(
-			device, {
-						.vertex = {.code = {buf, size}, .entry_point = "v_main"},
-						.fragment = {.code = {buf, size}, .entry_point = "f_main"},
-						.color_targets = {{.format = gpu::Format::bgra8_unorm}}
-        });
-
-		delete[] buf;
-	}
-
-	if (!pso)
-		return 1;
-
-	gpu::TimelinePoint latest_completion {.semaphore = create_timeline_semaphore(device)};
-	gpu::CommandPool*  command_pools[] = {create_command_pool(device),
-	                                      create_command_pool(device)};
-
-	uint32_t buf_size = width * height * 4 * sizeof(float);
-
-	// TODO could be smaller than 1024 bytes, should align on 16 bytes
-	gpu::GpuHeap                 data_heap = create_gpu_heap(device, 1024);
-	gpu::BumpAllocator           data_allocator(data_heap.range);
-	gpu::GpuCpuRange<byte> const frame_ranges[2] {
-		data_allocator.allocate(sizeof(RootArgs)),
-		data_allocator.allocate(sizeof(RootArgs))};
-
-	gpu::UploadQueue            uploads(device, buf_size * 2);
-	gpu::TextureDescriptorHeap* texture_descriptor_heap =
-		create_texture_descriptor_heap(device, 1);
-	gpu::TextureDescriptorHeap* compute_descriptor_heap =
-		create_texture_descriptor_heap(device, 2);
-	// TODO could be smaller than 3 times the texture size, should align size by device
-	// caps -> texture heap alignment
-	gpu::TextureHeap      texture_heap = create_texture_heap(device, buf_size * 4);
-	gpu::TextureAllocator texture_allocator(device, texture_heap, 4);
-
-	gpu::CommandBuffer* texture_commands = begin_commands(command_pools[0]);
-
-	// Textures
-	uint32_t compute_id {0};
-
-	gpu::PlacedTexture textures_src[2];
-	for (int i {0}; i < 2; ++i)
-	{
-		textures_src[i] = texture_allocator.allocate({
-			.extent = {.x = width, .y = height, .z = 1},
-			.format = gpu::Format::rgba32_float,
-			.usage = gpu::TextureUsage::storage | gpu::TextureUsage::sampled |
-		             gpu::TextureUsage::transfer_destination,
-		});
-		gpu::initialize_texture(texture_commands, textures_src[i].texture);
-	}
-
-	gpu::PlacedTexture textures_dst[2];
-	for (int i {0}; i < 2; ++i)
-	{
-		textures_dst[i] = texture_allocator.allocate({
-			.extent = {.x = width, .y = height, .z = 1},
-			.format = gpu::Format::rgba8_unorm,
-			.usage = gpu::TextureUsage::sampled | gpu::TextureUsage::storage,
-		});
-		gpu::initialize_texture(texture_commands, textures_src[i].texture);
-	}
-
-	gpu::write_texture_descriptor(texture_descriptor_heap, 0, textures_dst[0].texture,
-	                              gpu::TextureDescriptorType::sampled);
-	gpu::end_commands(texture_commands);
-	latest_completion.value++;
-	gpu::submit(device,
-	            {.commands = {texture_commands}, .completion = latest_completion});
-	uploads.upload_texture(textures_src[0].texture, {cam.buf, buf_size});
-	uploads.wait();
+	renderer rd(win.native_handle());
+	rd.init(width, height, &cam);
 
 	ImGui::CreateContext();
 	ImGui::StyleColorsDark();
@@ -205,9 +107,9 @@ int main(int argc, char** argv)
 	ImGui::GetIO().ConfigFlags |= ImGuiConfigFlags_DockingEnable;
 	ImGui_ImplWin32_Init(win.native_handle());
 
-	nga_texture_id res_tex_id {texture_descriptor_heap, 0};
+	nga_texture_id res_tex_id {rd.ctx->texture_desc_heap, 0};
 
-	sh = fopen("res/shaders/imgui.spv", "rb");
+	FILE*    sh = fopen("res/shaders/imgui.spv", "rb");
 	uint8_t* imgui_shader {nullptr};
 	uint32_t imgui_shader_size {0};
 	if (sh)
@@ -219,32 +121,11 @@ int main(int argc, char** argv)
 		fread(imgui_shader, 1, imgui_shader_size, sh);
 	}
 	fclose(sh);
-	ImGui_ImplNoGraphicsAPI_Init(device, imgui_shader, imgui_shader_size, "vMain",
+	ImGui_ImplNoGraphicsAPI_Init(rd.device, imgui_shader, imgui_shader_size, "vMain",
 	                             "fMain");
 	delete[] imgui_shader;
 
-	gpu::PSO* compute_pso {nullptr};
-	sh = fopen("res/shaders/gamma_compute.spv", "rb");
-	if (sh)
-	{
-		uint8_t* compute {nullptr};
-		uint32_t compute_size {0};
-		fseek(sh, 0, SEEK_END);
-		compute_size = ftell(sh);
-		fseek(sh, 0, SEEK_SET);
-		compute = new uint8_t[compute_size];
-		fread(compute, 1, compute_size, sh);
-
-		compute_pso = gpu::create_compute_pso(
-			device, {
-						.code = {compute, compute_size},
-                          .entry_point = "main"
-        });
-	}
-	fclose(sh);
-
-	uint32_t crt_sample {0};
-	cam.render(f, world);
+	cam.render(world);
 	bool running = true;
 	while (running)
 	{
@@ -254,8 +135,6 @@ int main(int argc, char** argv)
 			running = false;
 			break;
 		}
-
-		ImGui_ImplNoGraphicsAPI_NewFrame();
 		ImGui_ImplWin32_NewFrame();
 		ImGui::NewFrame();
 
@@ -273,60 +152,13 @@ int main(int argc, char** argv)
 			first_frame = false;
 		}
 
-		if (latest_completion.value >= 2)
-			gpu::wait_timeline({.semaphore = latest_completion.semaphore,
-			                    .value = latest_completion.value});
-
-		gpu::BumpAllocator frame_data(frame_ranges[latest_completion.value % 2]);
-		gpu::CommandPool*  command_pool = command_pools[latest_completion.value % 2];
-		gpu::reset_command_pool(command_pool);
-		gpu::CommandBuffer*       commands = begin_commands(command_pool);
-		gpu::SwapchainFrame const frame = acquire(commands);
-		if (!frame.render_view)
-			continue;
-
-		if (crt_sample != cam.sample_count.load())
-		{
-			crt_sample = cam.sample_count.load();
-			gpu::GpuCpuRange<RootArgs> const root = frame_data.allocate<RootArgs>();
-			root.cpu->crt_sample = crt_sample;
-			root.cpu->sample_count = cam.samples;
-			root.cpu->width = width;
-			root.cpu->height = height;
-			uploads.upload_texture(textures_src[compute_id].texture, {cam.buf, buf_size});
-			uploads.wait();
-
-			gpu::write_texture_descriptor(compute_descriptor_heap, 0,
-			                              textures_src[compute_id].texture,
-			                              gpu::TextureDescriptorType::storage);
-			gpu::write_texture_descriptor(compute_descriptor_heap, 1,
-			                              textures_dst[compute_id].texture,
-			                              gpu::TextureDescriptorType::storage);
-			gpu::bind_pso(commands, compute_pso);
-			gpu::set_texture_descriptor_heap(commands, compute_descriptor_heap);
-			gpu::dispatch(commands, root.gpu, {(width + 7) / 8, (height + 7) / 8, 1});
-
-			gpu::barrier(commands, gpu::Stage::compute, gpu::Access::shader_write,
-			             gpu::Stage::fragment, gpu::Access::shader_read);
-
-			gpu::write_texture_descriptor(texture_descriptor_heap, 0,
-			                              textures_dst[compute_id].texture,
-			                              gpu::TextureDescriptorType::sampled);
-			compute_id = compute_id % 2;
-		}
-
-		gpu::begin_render_pass(commands, {
-											 .colors = {{
-												 .render_view = frame.render_view,
-												 .load = gpu::LoadOp::clear,
-											 }},
-										 });
+		rd.begin_render();
 
 		ImGui::Begin("Properties");
 		ImGui::ProgressBar(cam.sample_count.load() / (float)cam.samples);
 		ImGui::End();
 
-		ImGui::Begin("Viewer");
+		ImGui::Begin("Viewer", nullptr, ImGuiWindowFlags_HorizontalScrollbar);
 		static float size {1.f};
 		ImGui::SliderFloat("Size", &size, 0.25f, 2.f);
 		ImGui::Image((ImTextureID)&res_tex_id, ImVec2(width * size, height * size));
@@ -334,42 +166,15 @@ int main(int argc, char** argv)
 
 		// ImGui::ShowDemoWindow();
 
-		ImGui::Render();
-		ImGui_ImplNoGraphicsAPI_RenderDrawData(ImGui::GetDrawData(), commands);
-		gpu::end_render_pass(commands);
-		gpu::end_commands(commands);
-		latest_completion.value++;
-		gpu::submit_and_present(
-			device, {.commands = {commands}, .completion = latest_completion});
+		rd.end_render();
 	}
-
-	fclose(f);
 
 	cam.stop_render();
 
-	gpu::wait_idle(device);
-
+	gpu::wait_idle(rd.device);
 	ImGui_ImplNoGraphicsAPI_Shutdown();
 	ImGui_ImplWin32_Shutdown();
 	ImGui::Shutdown();
-
-	gpu::destroy_pso(compute_pso);
-
-	texture_allocator.free(textures_src[0]);
-	texture_allocator.free(textures_src[1]);
-	texture_allocator.free(textures_dst[0]);
-	texture_allocator.free(textures_dst[1]);
-	gpu::destroy_texture_heap(texture_heap);
-	gpu::destroy_texture_descriptor_heap(compute_descriptor_heap);
-	gpu::destroy_texture_descriptor_heap(texture_descriptor_heap);
-	uploads.destroy();
-	gpu::destroy_gpu_heap(data_heap);
-	gpu::destroy_command_pool(command_pools[0]);
-	gpu::destroy_command_pool(command_pools[1]);
-
-	gpu::destroy_timeline_semaphore(latest_completion.semaphore);
-	gpu::destroy_pso(pso);
-	gpu::destroy_device(device);
 
 	return 0;
 }

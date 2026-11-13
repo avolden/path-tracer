@@ -135,7 +135,7 @@ namespace pt
 		defocus_du = u.mul3(defocus_rad);
 		defocus_dv = v.mul3(defocus_rad);
 
-		samples = 10;
+		samples = 500;
 		sample_scale = 1.f / samples;
 
 		max_depth = 50;
@@ -150,7 +150,7 @@ namespace pt
 			processes[i].thread.join();
 	}
 
-	void camera::render(FILE* f, mc::vector<hittable> const& world)
+	void camera::render(mc::vector<hittable> const& world)
 	{
 		uint32_t range = samples / 16;
 

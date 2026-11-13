@@ -96,7 +96,7 @@ namespace pt::log
 		print(RED "[error]" DEFAULT, format, args);
 	}
 
-	void assert_v(bool cond, char const* format, va_list args)
+	void ensure_v(bool cond, char const* format, va_list args)
 	{
 		if (!cond)
 		{

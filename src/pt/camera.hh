@@ -19,7 +19,7 @@ namespace pt
 		camera(uint32_t w, uint32_t h);
 		~camera();
 
-		void render(FILE* f, mc::vector<hittable> const& world);
+		void render(mc::vector<hittable> const& world);
 		void stop_render();
 
 		ray  get_ray(uint32_t x, uint32_t y);

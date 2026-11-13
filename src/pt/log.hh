@@ -26,5 +26,5 @@ namespace pt::log
 	void error_v(char const* format, va_list args);
 
 	[[gnu::format(printf, 2, 0)]]
-	void assert_v(bool cond, char const* format, va_list args);
+	void ensure_v(bool cond, char const* format, va_list args);
 }

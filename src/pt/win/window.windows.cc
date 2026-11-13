@@ -10,6 +10,11 @@
 #include <win32/window.h>
 #include <win32/windows_base.h>
 
+extern "C"
+{
+	HRESULT DwmSetWindowAttribute(HWND hwnd, DWORD dwAttribute, LPCVOID pvAttribute,
+	                              DWORD cbAttribute);
+}
 extern LRESULT ImGui_ImplWin32_WndProcHandler(struct HWND__* hWnd, UINT msg,
                                               WPARAM wParam, LPARAM lParam);
 
@@ -40,6 +45,9 @@ namespace pt
 			GetClientRect(handle_, &r);
 			size_ = {static_cast<uint32_t>(r.right - r.left),
 			         static_cast<uint32_t>(r.bottom - r.top)};
+
+			uint32_t true_value = true;
+			DwmSetWindowAttribute(handle_, 20, &true_value, sizeof(true_value));
 
 			display::get().add_window(this);
 		}
