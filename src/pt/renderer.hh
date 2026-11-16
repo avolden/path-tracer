@@ -5,6 +5,8 @@
 #include <NoGraphicsAPIUtility/texture_allocator.hpp>
 #include <stdint.h>
 
+#include <vector.hh>
+
 namespace pt
 {
 	struct camera;
@@ -20,7 +22,7 @@ namespace pt
 
 	struct render_context
 	{
-		render_context(gpu::Device* d, uint32_t w, uint32_t h, gpu::PSO* pso, camera* c);
+		render_context(gpu::Device* d, gpu::PSO* pso, camera* c);
 		~render_context();
 
 		void update(gpu::CommandBuffer* cmd);
@@ -48,7 +50,9 @@ namespace pt
 		renderer(void* hwnd);
 		~renderer();
 
-		void init(uint32_t w, uint32_t h, camera* cam);
+		// TODO return ctx id
+		render_context* init(camera* cam);
+		void            destroy(render_context* ctx);
 
 		void begin_render();
 		void end_render();
@@ -62,6 +66,6 @@ namespace pt
 
 		gpu::PSO* compute_pso;
 
-		render_context* ctx {nullptr};
+		mc::vector<render_context*> ctxs;
 	};
 }

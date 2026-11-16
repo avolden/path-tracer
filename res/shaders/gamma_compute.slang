@@ -30,7 +30,7 @@ void main(uint3 id : SV_DispatchThreadID)
 
 float4 linear_to_gamma(float4 in)
 {
-	float4 out = float4(0.f, 0.f, 0.f, 1.f);
+	float4 out = float4(0.f, 0.f, 0.f, in.w);
 	if (in.x > 0)
 		out.x = sqrt(in.x);
 	if (in.y > 0)

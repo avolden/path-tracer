@@ -154,7 +154,7 @@ namespace pt
 	{
 		switch (msg)
 		{
-			case 0x00FF: // TODO WM_INPUT
+			case 0x00FF: // WM_INPUT
 			{
 				uint32_t size {0};
 

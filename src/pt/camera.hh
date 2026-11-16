@@ -5,20 +5,34 @@
 #include "math/vec4.hh"
 
 #include <stdint.h>
-#include <stdio.h>
 
 #include <atomic.hh>
 #include <vector.hh>
 
+#include "core/time.hh"
 #include <thread>
 
 namespace pt
 {
 	struct camera
 	{
-		camera(uint32_t w, uint32_t h);
+		struct desc
+		{
+			uint32_t width {640};
+			uint32_t height {480};
+			vec4     look_at {0, 0, 0, 0};
+			vec4     center {13, 2, 3, 0};
+			vec4     up {0, 1, 0, 1};
+			float    fov {20.f};
+			float    defocus_angle {0.6};
+			float    focus_dist {10};
+			uint32_t samples {100};
+		};
+
+		camera() = default;
 		~camera();
 
+		void init(desc const& d);
 		void render(mc::vector<hittable> const& world);
 		void stop_render();
 
@@ -26,21 +40,16 @@ namespace pt
 		vec4 defocus_disk_sample();
 		vec4 ray_color(ray r, mc::vector<hittable> const& world, uint32_t d);
 
-		uint32_t img_w;
-		uint32_t img_h;
-		float    img_ratio;
-		float    vp_h;
-		float    vp_w;
-		vec4     look_at;
-		vec4     up;
-		vec4     u, v, w;
-		float    defocus_angle;
-		float    focus_dist;
+		desc d;
+		bool preview = false;
 
-		uint32_t samples;
-		float    sample_scale;
+		float img_ratio;
+		float vp_h;
+		float vp_w;
+		vec4  u, v, w;
 
-		vec4 center;
+		float sample_scale;
+
 		vec4 vp_u;
 		vec4 vp_v;
 		vec4 pixel_du;
@@ -52,6 +61,9 @@ namespace pt
 
 		uint32_t max_depth;
 
+		time::stamp             render_start {0};
+		mc::atomic<time::stamp> render_end {0};
+
 		struct mt_process
 		{
 			uint8_t*    buf;
@@ -61,10 +73,12 @@ namespace pt
 
 		mc::vector<mt_process> processes;
 
-		uint8_t*             buf;
+		uint8_t*             buf {nullptr};
 		uint32_t             off {0};
 		mutex                l;
 		mc::atomic<uint32_t> sample_count {0};
+		mc::atomic<uint32_t> pixel_count {0};
+		mc::atomic<float>    total_time {0.f};
 
 		mc::atomic<bool> stop {false};
 	};

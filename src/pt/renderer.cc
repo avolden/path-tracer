@@ -13,22 +13,23 @@
 namespace pt
 {
 
-	render_context::render_context(gpu::Device* d, uint32_t w, uint32_t h, gpu::PSO* pso,
-	                               camera* c)
-	: width {w}
-	, height {h}
-	, data_heap {gpu::create_gpu_heap(d, (512 + w * h * 4 * sizeof(float)) * 2)}
+	render_context::render_context(gpu::Device* d, gpu::PSO* pso, camera* c)
+	: width {c->d.width}
+	, height {c->d.height}
+	, data_heap {gpu::create_gpu_heap(d, (512 + width * height * 4 * sizeof(float)) * 2)}
 	, data_allocator {data_heap.range}
 	, compute_pso {pso}
 	, texture_desc_heap {gpu::create_texture_descriptor_heap(d, 1)}
 	, compute_desc_heap {gpu::create_texture_descriptor_heap(d, 1)}
 	// TODO need to align texture size with device caps texture alignment
-	, texture_heap {gpu::create_texture_heap(d, w * h * 4 * 3)}
+	, texture_heap {gpu::create_texture_heap(d, width * height * 4 * 3)}
 	, texture_allocator {d, texture_heap, 4}
 	, cam {c}
 	{
-		compute_data[0] = data_allocator.allocate(512 + w * h * 4 * sizeof(float));
-		compute_data[1] = data_allocator.allocate(512 + w * h * 4 * sizeof(float));
+		compute_data[0] =
+			data_allocator.allocate(512 + width * height * 4 * sizeof(float));
+		compute_data[1] =
+			data_allocator.allocate(512 + width * height * 4 * sizeof(float));
 
 		gpu::CommandPool*   pool = gpu::create_command_pool(d);
 		gpu::TimelinePoint  timeline {.semaphore = gpu::create_timeline_semaphore(d)};
@@ -47,7 +48,7 @@ namespace pt
 		gpu::end_commands(cmd);
 		++timeline.value;
 		gpu::submit(d, {.commands = {cmd}, .completion = timeline});
-		gpu::wait_idle(d);
+		gpu::wait_timeline(timeline);
 		gpu::destroy_timeline_semaphore(timeline.semaphore);
 		gpu::destroy_command_pool(pool);
 	}
@@ -75,7 +76,7 @@ namespace pt
 			memcpy(texture_src.cpu, cam->buf, width * height * 4 * sizeof(float));
 			root.cpu->buffer_source = texture_src.gpu;
 			root.cpu->crt_sample = current_sample;
-			root.cpu->sample_count = cam->samples;
+			root.cpu->sample_count = cam->d.samples;
 			root.cpu->width = width;
 			root.cpu->height = height;
 
@@ -127,8 +128,8 @@ namespace pt
 	{
 		gpu::wait_idle(device);
 
-		if (ctx)
-			delete ctx;
+		for (uint32_t i {0}; i < ctxs.size(); ++i)
+			delete ctxs[i];
 
 		gpu::destroy_command_pool(pools[0]);
 		gpu::destroy_command_pool(pools[1]);
@@ -137,15 +138,23 @@ namespace pt
 		gpu::destroy_device(device);
 	}
 
-	void renderer::init(uint32_t w, uint32_t h, camera* cam)
+	render_context* renderer::init(camera* cam)
 	{
-		if (ctx)
-		{
-			gpu::wait_idle(device);
-			delete ctx;
-		}
+		ctxs.emplace_back(new render_context(device, compute_pso, cam));
+		return ctxs.back();
+	}
 
-		ctx = new render_context(device, w, h, compute_pso, cam);
+	void renderer::destroy(render_context* ctx)
+	{
+		for (uint32_t i {0}; i < ctxs.size(); ++i)
+		{
+			if (ctxs[i] == ctx)
+			{
+				gpu::wait_idle(device);
+				ctxs.swap_pop_back(i);
+				delete ctx;
+			}
+		}
 	}
 
 	void renderer::begin_render()
@@ -159,10 +168,10 @@ namespace pt
 		gpu::reset_command_pool(pool);
 		cmd = gpu::begin_commands(pool);
 
-		gpu::SwapchainFrame frame = gpu::acquire(cmd);
+		for (uint32_t i {0}; i < ctxs.size(); ++i)
+			ctxs[i]->update(cmd);
 
-		if (ctx)
-			ctx->update(cmd);
+		gpu::SwapchainFrame frame = gpu::acquire(cmd);
 
 		gpu::begin_render_pass(cmd, {
 										.colors = {{
