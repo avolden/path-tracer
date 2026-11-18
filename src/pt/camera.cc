@@ -19,10 +19,21 @@
 #include <string.hh>
 #include <vector.hh>
 
+#define STB_IMAGE_WRITE_IMPLEMENTATION
+#include <stb/stb_image_write.h>
+
 namespace pt
 {
 	namespace
 	{
+		float linear_to_gamma(float v)
+		{
+			if (v > 0.f)
+				return sqrt(v);
+
+			return 0.f;
+		}
+
 		void write_color(uint8_t* buf, uint32_t& off, vec4 col)
 		{
 			static range const r {0.f, 1.0f};
@@ -188,6 +199,36 @@ namespace pt
 			processes[i].thread.join();
 
 		processes.clear();
+	}
+
+	void camera::save_to_file(mc::string_view filename)
+	{
+		uint8_t* rgb_buf = new uint8_t[d.width * d.height * 3];
+
+		for (uint32_t j {0}; j < d.height; ++j)
+		{
+			for (uint32_t i {0}; i < d.width; ++i)
+			{
+				static range const range {0.f, 0.999f};
+
+				uint8_t r, g, b;
+				r = (uint8_t)(256 *
+				              range.clamp(linear_to_gamma(buf[(j * d.width) + i + 0])));
+				g = (uint8_t)(256 *
+				              range.clamp(linear_to_gamma(buf[(j * d.width) + i + 1])));
+				b = (uint8_t)(256 *
+				              range.clamp(linear_to_gamma(buf[(j * d.width) + i + 2])));
+
+				rgb_buf[(j * d.width) + i + 0] = r;
+				rgb_buf[(j * d.width) + i + 1] = g;
+				rgb_buf[(j * d.width) + i + 2] = b;
+			}
+		}
+
+		stbi_write_png(filename.data(), d.width, d.height, 3, rgb_buf,
+		               sizeof(uint8_t) * 3 * d.width);
+
+		delete[] rgb_buf;
 	}
 
 	ray camera::get_ray(uint32_t x, uint32_t y)

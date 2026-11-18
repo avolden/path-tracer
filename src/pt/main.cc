@@ -244,6 +244,13 @@ int main(int argc, char** argv)
 			cam.stop_render();
 		ImGui::EndDisabled();
 
+		ImGui::SameLine();
+		ImGui::BeginDisabled(cam.pixel_count.load() !=
+		                     cam.d.width * cam.d.height * cam.d.samples);
+		if (ImGui::Button("Save"))
+			cam.save_to_file("output.png");
+		ImGui::EndDisabled();
+
 		ImGui::ProgressBar(cam.pixel_count.load() /
 		                   (float)(cam.d.width * cam.d.height * cam.d.samples));
 		fmt_time t = format_time(cam.total_time.load());

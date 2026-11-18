@@ -7,6 +7,7 @@
 #include <stdint.h>
 
 #include <atomic.hh>
+#include <string_view.hh>
 #include <vector.hh>
 
 #include "core/time.hh"
@@ -35,6 +36,7 @@ namespace pt
 		void init(desc const& d);
 		void render(mc::vector<hittable> const& world);
 		void stop_render();
+		void save_to_file(mc::string_view filename);
 
 		ray  get_ray(uint32_t x, uint32_t y);
 		vec4 defocus_disk_sample();
