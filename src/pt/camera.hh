@@ -66,14 +66,25 @@ namespace pt
 		time::stamp             render_start {0};
 		mc::atomic<time::stamp> render_end {0};
 
+		struct render_job
+		{
+			uint32_t start_x;
+			uint32_t start_y;
+		};
+
+		uint32_t stride {0};
+
+		static constexpr uint32_t max_pixels_by_job = 250;
+
 		struct mt_process
 		{
 			uint8_t*    buf;
-			uint32_t    off {0};
 			std::thread thread;
 		};
 
 		mc::vector<mt_process> processes;
+		mc::vector<render_job> jobs;
+		mc::atomic<uint32_t>   jobs_id {0};
 
 		uint8_t*             buf {nullptr};
 		uint32_t             off {0};

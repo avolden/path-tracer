@@ -67,15 +67,15 @@ namespace pt
 	{
 		gpu::BumpAllocator compute_alloc {compute_data[compute_id]};
 
-		if (current_sample != cam->sample_count.load())
+		if (render_job != cam->jobs_id.load())
 		{
-			current_sample = cam->sample_count.load();
+			render_job = cam->jobs_id.load();
 			gpu::GpuCpuRange<RootArgs> root = compute_alloc.allocate<RootArgs>();
 			gpu::GpuCpuRange<float>    texture_src =
 				compute_alloc.allocate<float>(width * height * 4);
 			memcpy(texture_src.cpu, cam->buf, width * height * 4 * sizeof(float));
 			root.cpu->buffer_source = texture_src.gpu;
-			root.cpu->crt_sample = current_sample;
+			root.cpu->crt_sample = cam->sample_count.load();
 			root.cpu->sample_count = cam->d.samples;
 			root.cpu->width = width;
 			root.cpu->height = height;

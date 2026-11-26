@@ -3,10 +3,10 @@ local mincore_url = 'https://github.com/avolden/mincore/archive/refs/heads/main.
 if net.download(mincore_url, mincore_dest_dir) then
 	io.write('mincore: Updated \'main\' branch\n')
 	-- TODO not working
-	os.copy_file('config/mincore/config.hh', mincore_dest_dir .. 'config.hh')
+	os.copy_file('config/mincore/config.hh', mincore_dest_dir .. 'src/config.hh')
 else
 	io.write('mincore: up-to-date\n')
-	os.copy_file('config/mincore/config.hh', mincore_dest_dir .. 'config.hh')
+	os.copy_file('config/mincore/config.hh', mincore_dest_dir .. 'src/config.hh')
 end
 
 local mincore = require('build/deps/mincore/mingen')

@@ -42,7 +42,7 @@ namespace pt
 		gpu::PlacedTexture          textures[2];
 
 		camera*  cam;
-		uint32_t current_sample {0};
+		uint32_t render_job {0};
 	};
 
 	struct renderer

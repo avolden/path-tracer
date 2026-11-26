@@ -1,4 +1,5 @@
 #include "camera.hh"
+#include "core/os.hh"
 #include "core/time.hh"
 #include "hittable.hh"
 #include "material.hh"
@@ -34,7 +35,7 @@ namespace pt
 			return 0.f;
 		}
 
-		void write_color(uint8_t* buf, uint32_t& off, vec4 col)
+		void write_color(uint8_t* buf, uint32_t off, vec4 col)
 		{
 			static range const r {0.f, 1.0f};
 
@@ -127,6 +128,19 @@ namespace pt
 		render_start = time::now();
 		render_end.store(render_start);
 
+		uint32_t jobs_cnt = ((d.width * d.height) / max_pixels_by_job) + 1;
+		stride = jobs_cnt;
+		jobs.clear();
+		jobs.reserve(jobs_cnt);
+
+		for (uint32_t i {0}; i < jobs_cnt; ++i)
+		{
+			uint32_t start_off = i * jobs_cnt;
+
+			render_job job {start_off % d.width, start_off / d.width};
+			jobs.emplace_back(static_cast<render_job&&>(job));
+		}
+
 		if (buf)
 			delete[] buf;
 
@@ -141,53 +155,67 @@ namespace pt
 
 	void camera::render(mc::vector<hittable> const& world)
 	{
-		uint32_t range = d.samples / 16;
+		uint32_t thread_count = 1;
 
 		render_start = time::now();
-		processes.reserve(16);
-		for (uint32_t th {0}; th < 16; ++th)
+		processes.reserve(thread_count);
+		for (uint64_t th {0}; th < thread_count; ++th)
 		{
-			uint32_t    count = th == 15 ? d.samples - range * 15 : range;
 			mt_process& proc = processes.emplace_back();
 			proc.thread = std::thread(
-				[&proc, &world, this](uint32_t id, uint32_t samples_count)
+				[&proc, &world, this]([[maybe_unused]] void* ud)
 				{
-					srand(::time(nullptr) + (id * 10));
+					srand(::time(nullptr) + ((uint64_t)ud * 10));
 					// math::init_random();
 					proc.buf = new uint8_t[d.height * d.width * 4 * sizeof(float)];
-					for (uint32_t k {0}; k < samples_count; ++k)
-					{
-						proc.off = 0;
-						for (uint32_t j {0}; j < d.height; ++j)
-						{
-							for (uint32_t i {0}; i < d.width; ++i)
-							{
-								time::stamp start = time::now();
-								if (stop.load())
-									return;
-								vec4 col;
-								ray  ray {get_ray(i, j)};
-								col = col.add3(ray_color(ray, world, 0));
-								col = col.mul3(sample_scale);
 
-								write_color(proc.buf, proc.off, col);
-								pixel_count.fetch_add(1);
-								float crt_time = total_time.load();
-								while (!total_time.compare_exchange(
-									crt_time,
-									crt_time + time::elapsed_sec(start, time::now())))
-								{
-								}
-								render_end.store(time::now());
+					uint32_t id = jobs_id.fetch_add(1);
+					while (id < jobs.size())
+					{
+						render_job& j = jobs[id];
+
+						uint32_t x {j.start_x};
+						uint32_t y {j.start_x};
+						uint32_t pixel_rendered {0};
+						while (y < d.height && pixel_rendered < max_pixels_by_job)
+						{
+							time::stamp start = time::now();
+							if (stop.load())
+								return;
+							vec4 col;
+							ray  ray {get_ray(x, y)};
+							col = col.add3(ray_color(ray, world, 0));
+							col = col.mul3(sample_scale);
+
+							uint32_t off = x + y * d.width;
+							write_color(proc.buf, off, col);
+							pixel_count.fetch_add(1);
+							float crt_time = total_time.load();
+							while (!total_time.compare_exchange(
+								crt_time,
+								crt_time + time::elapsed_sec(start, time::now())))
+							{
+							}
+							render_end.store(time::now());
+
+							++pixel_rendered;
+							x += jobs.size();
+							if (x >= d.width)
+							{
+								x = x % d.width;
+								y += x / d.width;
 							}
 						}
+
 						l.lock();
 						merge_tex(buf, proc.buf, d.width, d.height);
-						sample_count.fetch_add(1);
 						l.unlock();
+						id = jobs_id.fetch_add(1);
 					}
+
+					delete proc.buf;
 				},
-				th, count);
+				(void*)th);
 		}
 	}
 
@@ -211,17 +239,16 @@ namespace pt
 			{
 				static range const range {0.f, 0.999f};
 
-				uint8_t r, g, b;
-				r = (uint8_t)(256 *
-				              range.clamp(linear_to_gamma(buf[(j * d.width) + i + 0])));
-				g = (uint8_t)(256 *
-				              range.clamp(linear_to_gamma(buf[(j * d.width) + i + 1])));
-				b = (uint8_t)(256 *
-				              range.clamp(linear_to_gamma(buf[(j * d.width) + i + 2])));
+				float* px = (float*)(buf + (((j * d.width) + i) * sizeof(float) * 4));
 
-				rgb_buf[(j * d.width) + i + 0] = r;
-				rgb_buf[(j * d.width) + i + 1] = g;
-				rgb_buf[(j * d.width) + i + 2] = b;
+				uint8_t r, g, b;
+				r = (uint8_t)(256 * range.clamp(linear_to_gamma(*px)));
+				g = (uint8_t)(256 * range.clamp(linear_to_gamma(*(px + 1))));
+				b = (uint8_t)(256 * range.clamp(linear_to_gamma(*(px + 2))));
+
+				rgb_buf[(j * d.width * 3) + (i * 3) + 0] = r;
+				rgb_buf[(j * d.width * 3) + (i * 3) + 1] = g;
+				rgb_buf[(j * d.width * 3) + (i * 3) + 2] = b;
 			}
 		}
 
