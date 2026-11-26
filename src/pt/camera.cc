@@ -86,6 +86,16 @@ namespace pt
 				}
 			}
 		}
+
+		template <typename T>
+		void shuffle(mc::vector<T>& vec)
+		{
+			for (uint32_t i {0}; i < vec.size() - 1; ++i)
+			{
+				int idx = (int)math::rand(i, vec.size() - 1);
+				vec.swap(i, idx);
+			}
+		}
 	}
 
 	camera::~camera()
@@ -142,6 +152,7 @@ namespace pt
 				jobs.emplace_back(static_cast<render_job&&>(job));
 			}
 		}
+		shuffle(jobs);
 
 		if (buf)
 			delete[] buf;
@@ -163,29 +174,50 @@ namespace pt
 		for (uint64_t th {0}; th < thread_count; ++th)
 		{
 			mt_process& proc = processes.emplace_back();
-			proc.thread = std::thread(
+			proc.thread = thread(
+				"Rendering",
 				[&proc, &world, this]([[maybe_unused]] void* ud)
 				{
 					srand(::time(nullptr) + ((uint64_t)ud * 10));
 					// math::init_random();
 					proc.buf = new uint8_t[d.height * d.width * 4 * sizeof(float)];
 
+					struct coord
+					{
+						uint32_t x {0};
+						uint32_t y {0};
+					};
+					mc::vector<coord> job_coords;
+					job_coords.reserve(max_pixels_by_job);
 					uint32_t id = jobs_id.fetch_add(1);
 					while (id < jobs.size())
 					{
 						render_job& j = jobs[id];
 						memset(proc.buf, 0, d.width * d.height * 4 * sizeof(float));
 
-						uint32_t x {j.start_x};
-						uint32_t y {j.start_y};
-						uint32_t pixel_rendered {0};
-						while (y < d.height && pixel_rendered < max_pixels_by_job)
+						job_coords.clear();
+						for (uint32_t i {0}; i < max_pixels_by_job; ++i)
 						{
+							coord c;
+							c.x = j.start_x + stride * i;
+							c.y = j.start_y + c.x / d.width;
+							c.x = c.x % d.width;
+
+							if (c.y >= d.height)
+								continue;
+
+							job_coords.emplace_back(static_cast<coord&&>(c));
+						}
+						shuffle(job_coords);
+
+						for (uint32_t i {0}; i < job_coords.size(); ++i)
+						{
+							coord       c = job_coords[i];
 							time::stamp start = time::now();
 							if (stop.load())
-								return;
+								return 1;
 
-							ray  ray {get_ray(x, y)};
+							ray  ray {get_ray(c.x, c.y)};
 							vec4 ray_col = ray_color(ray, world, 0);
 							vec4 col;
 							col = col.add3(ray_col.mul3(sample_scale));
@@ -198,20 +230,9 @@ namespace pt
 							}
 							render_end.store(time::now());
 
-							uint32_t off = ((x * 4 * sizeof(float)) +
-						                    (y * d.width * 4 * sizeof(float)));
+							uint32_t off = ((c.x * 4 * sizeof(float)) +
+						                    (c.y * d.width * 4 * sizeof(float)));
 							write_color(proc.buf, off, col);
-
-							++pixel_rendered;
-							x += stride;
-							if (x >= d.width)
-							{
-								y += x / d.width;
-								x = x % d.width;
-							}
-
-							if (stop.load())
-								return;
 						}
 
 						l.lock();
@@ -221,6 +242,8 @@ namespace pt
 					}
 
 					delete proc.buf;
+
+					return 0;
 				},
 				(void*)th);
 		}

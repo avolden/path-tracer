@@ -1,6 +1,8 @@
 #include "thread.hh"
 #include "string_encoding.hh"
 
+#include <function.hh>
+
 #include <stdint.h>
 #include <win32/threads.h>
 
@@ -48,6 +50,16 @@ namespace pt
 
 	thread::~thread() {}
 
+	thread& thread::operator=(thread&& other)
+	{
+		if (handle_)
+			join();
+
+		handle_ = other.handle_;
+		other.handle_ = nullptr;
+		return *this;
+	}
+
 	uint32_t thread::id() const
 	{
 		if (handle_)
@@ -71,6 +83,11 @@ namespace pt
 		{
 			return {status::running, 0};
 		}
+	}
+
+	void thread::join()
+	{
+		WaitForSingleObject(handle_, INFINITE);
 	}
 
 }

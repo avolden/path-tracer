@@ -29,6 +29,8 @@ namespace pt
 		thread(thread&&);
 		~thread();
 
+		thread& operator=(thread&&);
+
 		// TODO custom tid type ?
 		uint32_t     id() const;
 		state_result state() const;

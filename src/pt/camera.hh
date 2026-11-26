@@ -10,6 +10,7 @@
 #include <string_view.hh>
 #include <vector.hh>
 
+#include "core/thread.hh"
 #include "core/time.hh"
 #include <thread>
 
@@ -74,12 +75,12 @@ namespace pt
 
 		uint32_t stride {0};
 
-		static constexpr uint32_t max_pixels_by_job = 1000;
+		static constexpr uint32_t max_pixels_by_job = 5000;
 
 		struct mt_process
 		{
-			uint8_t*    buf;
-			std::thread thread;
+			uint8_t* buf;
+			thread   thread;
 		};
 
 		mc::vector<mt_process> processes;

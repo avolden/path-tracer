@@ -239,7 +239,8 @@ int main(int argc, char** argv)
 		ImGui::EndDisabled();
 
 		ImGui::SameLine();
-		ImGui::BeginDisabled(cam.processes.empty());
+		ImGui::BeginDisabled(cam.pixel_count.load() !=
+		                     cam.d.width * cam.d.height * cam.d.samples);
 		if (ImGui::Button("Stop"))
 			cam.stop_render();
 		ImGui::EndDisabled();

@@ -22,7 +22,7 @@ void main(uint3 id : SV_DispatchThreadID)
 	col.x *= (root.sample_count / col.a);
 	col.y *= (root.sample_count / col.a);
 	col.z *= (root.sample_count / col.a);
-	col.a = 1.f;
+	col.a = col.a >= 0.f ? 1.f : 0.f;
 	col = linear_to_gamma(col);
 
     dst[id.xy] = col;
