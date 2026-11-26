@@ -3,7 +3,6 @@
 struct RootArgs
 {
 	float4* texture_src;
-	uint32_t crt_sample;
 	uint32_t sample_count;
 	uint32_t width;
 	uint32_t height;
@@ -20,9 +19,10 @@ void main(uint3 id : SV_DispatchThreadID)
     RWTexture2D<float4> dst = gpu_texture<RWTexture2D<float4>>(0);
 
 	float4 col = root.texture_src[(id.x) + (id.y * root.width)];
-	col.x *= (root.sample_count / (float)root.crt_sample);
-	col.y *= (root.sample_count / (float)root.crt_sample);
-	col.z *= (root.sample_count / (float)root.crt_sample);
+	col.x *= (root.sample_count / col.a);
+	col.y *= (root.sample_count / col.a);
+	col.z *= (root.sample_count / col.a);
+	col.a = 1.f;
 	col = linear_to_gamma(col);
 
     dst[id.xy] = col;

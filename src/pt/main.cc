@@ -299,6 +299,7 @@ int main(int argc, char** argv)
 		rd.end_render();
 	}
 
+	preview.stop_render();
 	cam.stop_render();
 
 	gpu::wait_idle(rd.device);

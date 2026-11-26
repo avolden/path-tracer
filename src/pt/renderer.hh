@@ -14,7 +14,6 @@ namespace pt
 	struct RootArgs
 	{
 		float*   buffer_source;
-		uint32_t crt_sample;
 		uint32_t sample_count;
 		uint32_t width;
 		uint32_t height;

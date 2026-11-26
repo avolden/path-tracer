@@ -75,7 +75,6 @@ namespace pt
 				compute_alloc.allocate<float>(width * height * 4);
 			memcpy(texture_src.cpu, cam->buf, width * height * 4 * sizeof(float));
 			root.cpu->buffer_source = texture_src.gpu;
-			root.cpu->crt_sample = cam->sample_count.load();
 			root.cpu->sample_count = cam->d.samples;
 			root.cpu->width = width;
 			root.cpu->height = height;

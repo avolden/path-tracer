@@ -74,7 +74,7 @@ namespace pt
 
 		uint32_t stride {0};
 
-		static constexpr uint32_t max_pixels_by_job = 250;
+		static constexpr uint32_t max_pixels_by_job = 1000;
 
 		struct mt_process
 		{
@@ -89,7 +89,6 @@ namespace pt
 		uint8_t*             buf {nullptr};
 		uint32_t             off {0};
 		mutex                l;
-		mc::atomic<uint32_t> sample_count {0};
 		mc::atomic<uint32_t> pixel_count {0};
 		mc::atomic<float>    total_time {0.f};
 

@@ -21,10 +21,10 @@ namespace pt::math
 
 	float rand()
 	{
-		// static std::uniform_real_distribution<double> distribution(0.0, 1.0);
-		// static std::mt19937                           generator;
-		// return distribution(generator);
-		return ::rand() / (static_cast<double>(RAND_MAX) + 1.0);
+		static std::uniform_real_distribution<double> distribution(0.0, 1.0);
+		static std::mt19937                           generator;
+		return distribution(generator);
+		// return ::rand() / (static_cast<double>(RAND_MAX) + 1.0);
 	}
 
 	float rand(float min, float max)

@@ -81,7 +81,7 @@ namespace pt
 
 					float* a = (float*)(buf + off);
 					float* a2 = (float*)(buf2 + off);
-					*a = range.clamp(*a + *a2);
+					*a = *a + *a2; // range.clamp(*a + *a2);
 					off += sizeof(float);
 				}
 			}
@@ -130,15 +130,17 @@ namespace pt
 
 		uint32_t jobs_cnt = ((d.width * d.height) / max_pixels_by_job) + 1;
 		stride = jobs_cnt;
+		jobs_id.store(0);
 		jobs.clear();
-		jobs.reserve(jobs_cnt);
+		jobs.reserve(jobs_cnt * this->d.samples);
 
-		for (uint32_t i {0}; i < jobs_cnt; ++i)
+		for (uint32_t s {0}; s < this->d.samples; ++s)
 		{
-			uint32_t start_off = i * jobs_cnt;
-
-			render_job job {start_off % d.width, start_off / d.width};
-			jobs.emplace_back(static_cast<render_job&&>(job));
+			for (uint32_t i {0}; i < jobs_cnt; ++i)
+			{
+				render_job job {i % d.width, i / d.width};
+				jobs.emplace_back(static_cast<render_job&&>(job));
+			}
 		}
 
 		if (buf)
@@ -147,7 +149,6 @@ namespace pt
 		buf = new uint8_t[d.width * d.height * 4 * sizeof(float)];
 		memset(buf, 0, d.width * d.height * 4 * sizeof(float));
 
-		sample_count.store(0);
 		total_time.store(0);
 		pixel_count.store(0);
 		stop.store(false);
@@ -155,7 +156,7 @@ namespace pt
 
 	void camera::render(mc::vector<hittable> const& world)
 	{
-		uint32_t thread_count = 1;
+		uint32_t thread_count = os::thread_count();
 
 		render_start = time::now();
 		processes.reserve(thread_count);
@@ -173,22 +174,21 @@ namespace pt
 					while (id < jobs.size())
 					{
 						render_job& j = jobs[id];
+						memset(proc.buf, 0, d.width * d.height * 4 * sizeof(float));
 
 						uint32_t x {j.start_x};
-						uint32_t y {j.start_x};
+						uint32_t y {j.start_y};
 						uint32_t pixel_rendered {0};
 						while (y < d.height && pixel_rendered < max_pixels_by_job)
 						{
 							time::stamp start = time::now();
 							if (stop.load())
 								return;
-							vec4 col;
-							ray  ray {get_ray(x, y)};
-							col = col.add3(ray_color(ray, world, 0));
-							col = col.mul3(sample_scale);
 
-							uint32_t off = x + y * d.width;
-							write_color(proc.buf, off, col);
+							ray  ray {get_ray(x, y)};
+							vec4 ray_col = ray_color(ray, world, 0);
+							vec4 col;
+							col = col.add3(ray_col.mul3(sample_scale));
 							pixel_count.fetch_add(1);
 							float crt_time = total_time.load();
 							while (!total_time.compare_exchange(
@@ -198,13 +198,20 @@ namespace pt
 							}
 							render_end.store(time::now());
 
+							uint32_t off = ((x * 4 * sizeof(float)) +
+						                    (y * d.width * 4 * sizeof(float)));
+							write_color(proc.buf, off, col);
+
 							++pixel_rendered;
-							x += jobs.size();
+							x += stride;
 							if (x >= d.width)
 							{
-								x = x % d.width;
 								y += x / d.width;
+								x = x % d.width;
 							}
+
+							if (stop.load())
+								return;
 						}
 
 						l.lock();
