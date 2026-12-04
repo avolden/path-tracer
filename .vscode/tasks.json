@@ -6,7 +6,7 @@
 		{
 			"label": "generate",
 			"type": "shell",
-			"command": "mingen -c release --compile-db",
+			"command": "mingen -c debug --compile-db",
 			"problemMatcher": []
 		},
 		{

@@ -54,7 +54,10 @@ local pt = mg.project({
 	external_includes = external_includes,
 	compile_options = compile_options,
 	link_options = link_options,
-	dependencies = {imgui.project, mincore.project, nga.project}
+	dependencies = {imgui.project, mincore.project, nga.project},
+	release = {
+		compile_options = {'-O2'}
+	}
 })
 
 remove_platform_sources(pt)

@@ -35,7 +35,7 @@ namespace pt
 			return 0.f;
 		}
 
-		void write_color(uint8_t* buf, uint32_t off, vec4 col)
+		void write_color(uint8_t* buf, uint32_t& off, vec4 col)
 		{
 			static range const r {0.f, 1.0f};
 
@@ -54,36 +54,41 @@ namespace pt
 			off += sizeof(ca);
 		}
 
-		void merge_tex(uint8_t* buf, uint8_t* buf2, uint32_t w, uint32_t h)
+		void merge_tex(uint8_t* buf, uint8_t* buf2, uint32_t dst_buf_size,
+		               uint32_t start_off, uint32_t stride)
 		{
 			static range const range {0.f, 1.0f};
 
-			uint32_t off {0};
+			uint32_t off {start_off};
+			uint32_t off2 {0};
 
-			for (uint32_t j {0}; j < h; ++j)
+			while (off < dst_buf_size)
 			{
-				for (uint32_t i {0}; i < w; ++i)
-				{
-					float* r = (float*)(buf + off);
-					float* r2 = (float*)(buf2 + off);
-					*r = range.clamp(*r + *r2);
-					off += sizeof(float);
+				float* r = (float*)(buf + off);
+				float* r2 = (float*)(buf2 + off2);
+				*r = range.clamp(*r + *r2);
+				off += sizeof(float);
+				off2 += sizeof(float);
 
-					float* g = (float*)(buf + off);
-					float* g2 = (float*)(buf2 + off);
-					*g = range.clamp(*g + *g2);
-					off += sizeof(float);
+				float* g = (float*)(buf + off);
+				float* g2 = (float*)(buf2 + off2);
+				*g = range.clamp(*g + *g2);
+				off += sizeof(float);
+				off2 += sizeof(float);
 
-					float* b = (float*)(buf + off);
-					float* b2 = (float*)(buf2 + off);
-					*b = range.clamp(*b + *b2);
-					off += sizeof(float);
+				float* b = (float*)(buf + off);
+				float* b2 = (float*)(buf2 + off2);
+				*b = range.clamp(*b + *b2);
+				off += sizeof(float);
+				off2 += sizeof(float);
 
-					float* a = (float*)(buf + off);
-					float* a2 = (float*)(buf2 + off);
-					*a = *a + *a2; // range.clamp(*a + *a2);
-					off += sizeof(float);
-				}
+				float* a = (float*)(buf + off);
+				float* a2 = (float*)(buf2 + off2);
+				*a = *a + *a2; // range.clamp(*a + *a2);
+				off += sizeof(float);
+				off2 += sizeof(float);
+
+				off += stride - (4 * sizeof(float));
 			}
 		}
 
@@ -168,6 +173,7 @@ namespace pt
 	void camera::render(mc::vector<hittable> const& world)
 	{
 		uint32_t thread_count = os::thread_count();
+		thread_count = thread_count == 1 ? thread_count : thread_count - 1;
 
 		render_start = time::now();
 		processes.reserve(thread_count);
@@ -180,39 +186,23 @@ namespace pt
 				{
 					srand(::time(nullptr) + ((uint64_t)ud * 10));
 					// math::init_random();
-					proc.buf = new uint8_t[d.height * d.width * 4 * sizeof(float)];
+					proc.buf = new uint8_t[max_pixels_by_job * 4 * sizeof(float)];
 
 					struct coord
 					{
 						uint32_t x {0};
 						uint32_t y {0};
 					};
-					mc::vector<coord> job_coords;
-					job_coords.reserve(max_pixels_by_job);
 					uint32_t id = jobs_id.fetch_add(1);
 					while (id < jobs.size())
 					{
 						render_job& j = jobs[id];
-						memset(proc.buf, 0, d.width * d.height * 4 * sizeof(float));
+						memset(proc.buf, 0, max_pixels_by_job * 4 * sizeof(float));
+						uint32_t off {0};
 
-						job_coords.clear();
-						for (uint32_t i {0}; i < max_pixels_by_job; ++i)
+						coord c {j.start_x, j.start_y};
+						while (c.y < d.height)
 						{
-							coord c;
-							c.x = j.start_x + stride * i;
-							c.y = j.start_y + c.x / d.width;
-							c.x = c.x % d.width;
-
-							if (c.y >= d.height)
-								continue;
-
-							job_coords.emplace_back(static_cast<coord&&>(c));
-						}
-						shuffle(job_coords);
-
-						for (uint32_t i {0}; i < job_coords.size(); ++i)
-						{
-							coord       c = job_coords[i];
 							time::stamp start = time::now();
 							if (stop.load())
 								return 1;
@@ -230,13 +220,17 @@ namespace pt
 							}
 							render_end.store(time::now());
 
-							uint32_t off = ((c.x * 4 * sizeof(float)) +
-						                    (c.y * d.width * 4 * sizeof(float)));
 							write_color(proc.buf, off, col);
+
+							c.x += stride;
+							c.y += c.x / d.width;
+							c.x = c.x % d.width;
 						}
 
 						l.lock();
-						merge_tex(buf, proc.buf, d.width, d.height);
+						merge_tex(buf, proc.buf, d.width * d.height * 4 * sizeof(float),
+					              (j.start_x + j.start_y * d.width) * 4 * sizeof(float),
+					              stride * 4 * sizeof(float));
 						l.unlock();
 						id = jobs_id.fetch_add(1);
 					}
