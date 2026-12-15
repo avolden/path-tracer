@@ -53,6 +53,9 @@ namespace pt
 		bool zero(float eps);
 		bool zero3(float eps);
 
+		float  operator[](int axis) const;
+		float& operator[](int axis);
+
 		float x {0.f};
 		float y {0.f};
 		float z {0.f};

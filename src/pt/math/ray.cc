@@ -42,6 +42,35 @@ namespace pt
 		return t;
 	}
 
+	float ray::intersects(aabb const& a, range const& r) const
+	{
+		vec4 aabb_min = a.min();
+		vec4 aabb_max = a.max();
+
+		float t1_x = (aabb_min.x - o.x) / dir.x;
+		float t2_x = (aabb_max.x - o.x) / dir.x;
+		float tmin_x = fmin(t1_x, t2_x);
+		float tmax_x = fmax(t1_x, t2_x);
+
+		float t1_y = (aabb_min.y - o.y) / dir.y;
+		float t2_y = (aabb_max.y - o.y) / dir.y;
+		float tmin_y = fmin(t1_y, t2_y);
+		float tmax_y = fmax(t1_y, t2_y);
+
+		float t1_z = (aabb_min.z - o.z) / dir.z;
+		float t2_z = (aabb_max.z - o.z) / dir.z;
+		float tmin_z = fmin(t1_z, t2_z);
+		float tmax_z = fmax(t1_z, t2_z);
+
+		float enter = fmax(tmin_x, fmax(tmin_y, tmin_z));
+		float exit = fmin(tmax_x, fmin(tmax_y, tmax_z));
+
+		if (enter >= 0 && exit >= 0 && enter <= exit && r.surrounds(enter))
+			return enter;
+
+		return -1;
+	}
+
 	/*float ray::intersects(plane const& p) const
 	{
 	    if (dir.dot3(p.n) > 0)
@@ -64,34 +93,5 @@ namespace pt
 	        return -1.f;
 
 	    return dist;
-	}
-
-	float ray::intersects(aabb const& a) const
-	{
-	    vec4 aabb_min = a.min();
-	    vec4 aabb_max = a.max();
-
-	    float t1_x = (aabb_min.x - o.x) / dir.x;
-	    float t2_x = (aabb_max.x - o.x) / dir.x;
-	    float tmin_x = fmin(t1_x, t2_x);
-	    float tmax_x = fmax(t1_x, t2_x);
-
-	    float t1_y = (aabb_min.y - o.y) / dir.y;
-	    float t2_y = (aabb_max.y - o.y) / dir.y;
-	    float tmin_y = fmin(t1_y, t2_y);
-	    float tmax_y = fmax(t1_y, t2_y);
-
-	    float t1_z = (aabb_min.z - o.z) / dir.z;
-	    float t2_z = (aabb_max.z - o.z) / dir.z;
-	    float tmin_z = fmin(t1_z, t2_z);
-	    float tmax_z = fmax(t1_z, t2_z);
-
-	    float enter = fmax(tmin_x, fmax(tmin_y, tmin_z));
-	    float exit = fmin(tmax_x, fmin(tmax_y, tmax_z));
-
-	    if (enter >= 0 && exit >= 0 && enter <= exit)
-	        return enter;
-
-	    return -1;
 	}*/
 }

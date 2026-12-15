@@ -1,21 +1,24 @@
 #include "hittable.hh"
 
+#include "bvh_node.hh"
+#include "hit_record.hh"
+#include "math/aabb.hh"
 #include "math/range.hh"
 #include "math/ray.hh"
 #include "math/sphere.hh"
 
 namespace pt
 {
-	void hit_record::set_normal(ray const& r, vec4 normal)
-	{
-		front_face = r.dir.dot3(normal) < 0;
-		n = front_face ? normal : normal.neg3();
-	}
-
 	hittable::hittable(sphere const& s, material* mat)
-	: s {s}
-	, mat {mat}
+	: mat {mat}
+	, s {s}
 	, t {type::sphere}
+	{}
+
+	hittable::hittable(bvh_node const& node)
+	: mat {nullptr}
+	, bvh {node}
+	, t {type::bvh}
 	{}
 
 	bool hittable::hit(ray const& r, range const& range, hit_record& hit) const
@@ -35,9 +38,33 @@ namespace pt
 				}
 				break;
 			}
+
+			case type::bvh:
+			{
+				if (r.intersects(bvh.bbox, range))
+				{
+					bool hit_left = bvh.left->hit(r, range, hit);
+					bool hit_right =
+						bvh.right->hit(r, {range.min, hit_left ? hit.t : range.max}, hit);
+
+					return hit_left || hit_right;
+				}
+				break;
+			}
 			default: break;
 		}
 
 		return false;
+	}
+
+	aabb hittable::bounding_box() const
+	{
+		switch (t)
+		{
+			case type::sphere: return {s.o.sub3(s.r), s.o.add3(s.r)};
+			case type::bvh: return bvh.bbox;
+		}
+
+		return {};
 	}
 }

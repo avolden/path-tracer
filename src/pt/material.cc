@@ -1,5 +1,6 @@
 #include "material.hh"
 
+#include "hit_record.hh"
 #include "hittable.hh"
 #include "math/math.hh"
 #include "math/ray.hh"

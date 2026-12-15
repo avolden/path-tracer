@@ -1,7 +1,10 @@
 #include "camera.hh"
+#include "bvh_tree.hh"
 #include "core/os.hh"
 #include "core/time.hh"
+#include "hit_record.hh"
 #include "hittable.hh"
+#include "hittable_group.hh"
 #include "material.hh"
 #include "math/math.hh"
 #include "math/range.hh"
@@ -14,7 +17,6 @@
 #include <float.h>
 #include <math.h>
 #include <stdint.h>
-#include <thread>
 #include <time.h>
 
 #include <string.hh>
@@ -170,23 +172,36 @@ namespace pt
 		stop.store(false);
 	}
 
-	void camera::render(mc::vector<hittable> const& world)
+	void camera::render(bvh_tree const& bvh, mc::array_view<hittable*> world)
 	{
 		uint32_t thread_count = os::thread_count();
 		thread_count = thread_count == 1 ? thread_count : thread_count - 1;
 
+		struct user_data
+		{
+			bvh_tree const&           bvh;
+			mc::array_view<hittable*> world;
+		};
+
+		user_data* data = new user_data(bvh, world);
+
 		render_start = time::now();
+
 		processes.reserve(thread_count);
 		for (uint64_t th {0}; th < thread_count; ++th)
 		{
 			mt_process& proc = processes.emplace_back();
 			proc.thread = thread(
 				"Rendering",
-				[&proc, &world, this]([[maybe_unused]] void* ud)
+				[data, this]([[maybe_unused]] void* ud)
 				{
+					mc::array_view<hittable*> wrld = data->world;
+
+					uint32_t th_id = (uint32_t)ud;
 					srand(::time(nullptr) + ((uint64_t)ud * 10));
 					// math::init_random();
-					proc.buf = new uint8_t[max_pixels_by_job * 4 * sizeof(float)];
+					processes[th_id].buf =
+						new uint8_t[max_pixels_by_job * 4 * sizeof(float)];
 
 					struct coord
 					{
@@ -197,7 +212,8 @@ namespace pt
 					while (id < jobs.size())
 					{
 						render_job& j = jobs[id];
-						memset(proc.buf, 0, max_pixels_by_job * 4 * sizeof(float));
+						memset(processes[th_id].buf, 0,
+					           max_pixels_by_job * 4 * sizeof(float));
 						uint32_t off {0};
 
 						coord c {j.start_x, j.start_y};
@@ -208,7 +224,7 @@ namespace pt
 								return 1;
 
 							ray  ray {get_ray(c.x, c.y)};
-							vec4 ray_col = ray_color(ray, world, 0);
+							vec4 ray_col = ray_color(ray, data->bvh, wrld, 0);
 							vec4 col;
 							col = col.add3(ray_col.mul3(sample_scale));
 							pixel_count.fetch_add(1);
@@ -220,7 +236,7 @@ namespace pt
 							}
 							render_end.store(time::now());
 
-							write_color(proc.buf, off, col);
+							write_color(processes[th_id].buf, off, col);
 
 							c.x += stride;
 							c.y += c.x / d.width;
@@ -228,14 +244,15 @@ namespace pt
 						}
 
 						l.lock();
-						merge_tex(buf, proc.buf, d.width * d.height * 4 * sizeof(float),
+						merge_tex(buf, processes[th_id].buf,
+					              d.width * d.height * 4 * sizeof(float),
 					              (j.start_x + j.start_y * d.width) * 4 * sizeof(float),
 					              stride * 4 * sizeof(float));
 						l.unlock();
 						id = jobs_id.fetch_add(1);
 					}
 
-					delete proc.buf;
+					delete processes[th_id].buf;
 
 					return 0;
 				},
@@ -307,27 +324,16 @@ namespace pt
 		return d.center.add3(defocus_du.mul3(v.x)).add3(defocus_dv.mul3(v.y));
 	}
 
-	vec4 camera::ray_color(ray r, mc::vector<hittable> const& world, uint32_t d)
+	vec4 camera::ray_color(ray r, bvh_tree const& bvh, mc::array_view<hittable*> world,
+	                       uint32_t d)
 	{
 		if (d >= max_depth)
 			return {0, 0, 0, 1};
 
 		range      range {0.001, FLT_MAX};
 		hit_record hit;
-		float      closest = range.max;
-		bool       hit_done {false};
-		{
-			for (uint32_t i {0}; i < world.size(); ++i)
-			{
-				if (world[i].hit(r, {range.min, closest}, hit))
-				{
-					hit_done = true;
-					closest = hit.t;
-				}
-			}
-		}
 
-		if (hit_done)
+		if (bvh.hit(world, r, range, hit))
 		{
 			ray  scattered;
 			vec4 col;
@@ -335,7 +341,7 @@ namespace pt
 			{
 				if (d == 0 && preview)
 					return col;
-				return ray_color(scattered, world, d + 1).mul3(col);
+				return ray_color(scattered, bvh, world, d + 1).mul3(col);
 			}
 			return {0, 0, 0, 1};
 		}

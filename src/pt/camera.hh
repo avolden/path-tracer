@@ -12,10 +12,12 @@
 
 #include "core/thread.hh"
 #include "core/time.hh"
-#include <thread>
 
 namespace pt
 {
+	struct hittable;
+	struct bvh_tree;
+
 	struct camera
 	{
 		struct desc
@@ -35,13 +37,14 @@ namespace pt
 		~camera();
 
 		void init(desc const& d);
-		void render(mc::vector<hittable> const& world);
+		void render(bvh_tree const& bvh, mc::array_view<hittable*> world);
 		void stop_render();
 		void save_to_file(mc::string_view filename);
 
 		ray  get_ray(uint32_t x, uint32_t y);
 		vec4 defocus_disk_sample();
-		vec4 ray_color(ray r, mc::vector<hittable> const& world, uint32_t d);
+		vec4 ray_color(ray r, bvh_tree const& bvh, mc::array_view<hittable*> world,
+		               uint32_t d);
 
 		desc d;
 		bool preview = false;

@@ -7,6 +7,14 @@ namespace pt
 	range const range::none {FLT_MAX, -FLT_MAX};
 	range const range::all {-FLT_MAX, FLT_MAX};
 
+	range range::merge(range const& r1, range const& r2)
+	{
+		return {
+			r1.min <= r2.min ? r1.min : r2.min,
+			r1.max >= r2.max ? r1.max : r2.max,
+		};
+	}
+
 	float range::size() const
 	{
 		return max - min;

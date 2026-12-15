@@ -208,4 +208,14 @@ namespace pt
 	{
 		return (fabs(x) < eps) && (fabs(y) < eps) && (fabs(z) < eps);
 	}
+
+	float vec4::operator[](int axis) const
+	{
+		return *(&x + axis);
+	}
+
+	float& vec4::operator[](int axis)
+	{
+		return *(&x + axis);
+	}
 }

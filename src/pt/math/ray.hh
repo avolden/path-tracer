@@ -19,8 +19,8 @@ namespace pt
 
 		float intersects(sphere const& s, range const& r) const;
 
+		float intersects(aabb const& a, range const& r) const;
 		// TODO
 		// float intersects(plane const& p) const;
-		// float intersects(aabb const& a) const;
 	};
 }
